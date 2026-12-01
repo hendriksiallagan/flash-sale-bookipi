@@ -1,0 +1,31 @@
+flowchart TB
+    subgraph Client
+        U["Browser<br/>React SPA"]
+    end
+
+    subgraph Edge
+        N["Nginx<br/>static assets · load balancer<br/>per-IP rate limit · retry on 503"]
+    end
+
+    subgraph API["API tier (stateless, scale horizontally)"]
+        A1["Fastify API #1"]
+        A2["Fastify API #2"]
+        A3["Fastify API #N"]
+    end
+
+    subgraph Hot["Hot path: source of truth"]
+        R[("Redis<br/>meta: window + remaining stock<br/>buyers: userId → time<br/>orders: Stream (outbox)")]
+    end
+
+    subgraph Cold["Cold path: durability (async)"]
+        W["Order Worker<br/>consumer group"]
+        P[("PostgreSQL<br/>orders<br/>PK(sale, epoch, user)")]
+    end
+
+    U -->|"GET /api/sale (polling)<br/>POST /api/purchases<br/>GET /api/purchases/:id"| N
+    N --> A1 & A2 & A3
+    A2 -->|"EVALSHA purchase.lua<br/>check + decrement + record + XADD<br/>= ONE atomic step"| R
+    A1 --> R
+    A3 --> R
+    R -->|"XREADGROUP / XAUTOCLAIM"| W
+    W -->|"INSERT … ON CONFLICT DO NOTHING<br/>then XACK"| P

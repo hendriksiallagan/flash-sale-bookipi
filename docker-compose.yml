@@ -1,0 +1,72 @@
+# Full stack: nginx (SPA + LB) -> 3 API replicas -> Redis -> worker -> Postgres
+#   docker compose up --build
+#   open http://localhost:8080
+services:
+  redis:
+    image: redis:7-alpine
+    # AOF with fsync every second: survives a restart with at most ~1s of writes lost.
+    # Use --appendfsync always for zero loss at a throughput cost (see README trade-offs).
+    # noeviction: Redis must refuse writes rather than silently drop sale keys under memory pressure.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    ports: ["6379:6379"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: flash
+      POSTGRES_PASSWORD: flash
+      POSTGRES_DB: flash
+    ports: ["5432:5432"]
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flash"]
+      interval: 2s
+      retries: 15
+
+  api:
+    build: ./server
+    deploy:
+      replicas: 3
+    environment: &app-env
+      STORE: redis
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://flash:flash@postgres:5432/flash
+      SALE_ID: ${SALE_ID:-limited-edition-001}
+      SALE_STOCK: ${SALE_STOCK:-100}
+      # ISO-8601 or epoch ms. Unset = starts 30s after boot, lasts 1h.
+      SALE_START: ${SALE_START:-}
+      SALE_END: ${SALE_END:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      STATUS_CACHE_MS: "200"
+    depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build: ./server
+    command: ["node", "dist/worker/index.js"]
+    environment:
+      <<: *app-env
+      # Stable name: after a restart the worker re-reads its own un-acked entries immediately.
+      WORKER_NAME: worker-1
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports: ["8080:80"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  pg-data:
