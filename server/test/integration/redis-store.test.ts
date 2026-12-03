@@ -81,7 +81,10 @@ describe.skipIf(!url)('RedisStore (real Redis)', () => {
       expect(await raw.hlen(saleKeys(saleId).buyers)).toBe(100);
       expect(await raw.xlen(saleKeys(saleId).orders)).toBe(100);
 
-      const counts = results.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.result]: (acc[r.result] ?? 0) + 1 }), {});
+      const counts = results.reduce<Record<string, number>>(
+        (acc, r) => ({ ...acc, [r.result]: (acc[r.result] ?? 0) + 1 }),
+        {},
+      );
       expect(counts.SUCCESS! + counts.ALREADY_PURCHASED! + counts.SOLD_OUT!).toBe(3_000);
     } finally {
       await Promise.all(clients.map((c) => c.close()));

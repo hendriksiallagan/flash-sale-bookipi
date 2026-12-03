@@ -12,16 +12,19 @@ export function useSaleStatus(pollMs = 1_500) {
   const [now, setNow] = useState(() => Date.now());
   const offset = useRef(0);
 
-  const refresh = useCallback(async () => {
-    try {
-      const s = await api.status();
-      offset.current = Date.parse(s.serverTime) - Date.now();
-      setStatus(s);
-      setError(null);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
+  // State is only updated in the promise callbacks, i.e. when the response arrives.
+  const refresh = useCallback(
+    () =>
+      api.status().then(
+        (s) => {
+          offset.current = Date.parse(s.serverTime) - Date.now();
+          setStatus(s);
+          setError(null);
+        },
+        (e: Error) => setError(e.message),
+      ),
+    [],
+  );
 
   useEffect(() => {
     void refresh();
@@ -32,6 +35,23 @@ export function useSaleStatus(pollMs = 1_500) {
       clearInterval(tick);
     };
   }, [refresh, pollMs]);
+
+  // Don't wait for the next poll when the sale opens or closes: ask the server right at the boundary,
+  // so the button enables the moment the countdown reaches zero.
+  const boundary =
+    status?.state === 'upcoming'
+      ? Date.parse(status.startsAt)
+      : status?.state === 'active' || status?.state === 'sold_out'
+        ? Date.parse(status.endsAt)
+        : null;
+  useEffect(() => {
+    if (boundary === null) return;
+    const delay = boundary - (Date.now() + offset.current) + 50;
+    // Only near the boundary; if the server still disagrees afterwards (clock skew), the regular poll takes over.
+    if (delay > pollMs || delay < -pollMs) return;
+    const t = setTimeout(refresh, Math.max(0, delay));
+    return () => clearTimeout(t);
+  }, [boundary, refresh, pollMs, now]);
 
   return { status, error, now, refresh };
 }

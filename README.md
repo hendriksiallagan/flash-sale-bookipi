@@ -170,7 +170,7 @@ curl -X POST localhost:8080/api/admin/sale/reset -H 'x-admin-token: dev-admin-to
 ### Option B: Local development
 
 ```bash
-npm run install:all
+npm run install:all          # root tooling + server + web
 
 # Infrastructure only (or use your own redis-server / postgres)
 docker compose up -d --wait redis postgres   # --wait: return only when both are healthy
@@ -203,6 +203,8 @@ Production build: `cd server && npm run build && npm start` (`WEB_CONCURRENCY=4`
 
 ### API
 
+A ready-to-import Postman collection with every endpoint (including admin resets that compute the time window for you) is in [`docs/flash-sale.postman_collection.json`](docs/flash-sale.postman_collection.json).
+
 | Method & path | Response |
 |---|---|
 | `GET /api/sale` | `200 {saleId, state: upcoming\|active\|sold_out\|ended, startsAt, endsAt, totalStock, remainingStock, serverTime}` |
@@ -217,13 +219,22 @@ Production build: `cd server && npm run build && npm start` (`WEB_CONCURRENCY=4`
 
 ### Unit & integration tests
 
+**One command** (starts Redis + Postgres in Docker, waits until healthy, runs every server and web test):
+
+```bash
+npm run install:all     # once
+npm run test:all        # → server 49/49, web 10/10
+```
+
+Or step by step:
+
 ```bash
 # Unit + HTTP integration (no infrastructure needed; Redis/Postgres suites auto-skip)
 npm --prefix server test
 
 # Including the real-Redis and real-Postgres suites
 docker compose up -d --wait redis postgres   # --wait: return only when both are healthy
-REDIS_URL=redis://localhost:6379 DATABASE_URL=postgres://flash:flash@localhost:5432/flash npm --prefix server test
+REDIS_URL=redis://127.0.0.1:6379 DATABASE_URL=postgres://flash:flash@127.0.0.1:5432/flash npm --prefix server test
 
 # Frontend component tests (jsdom + Testing Library)
 npm --prefix web test
@@ -237,9 +248,24 @@ npm --prefix web test
 | `integration/api` | every endpoint and status code via `fastify.inject`, 400 validation, **503 + Retry-After when the store is down**, readiness, admin auth |
 | `integration/redis-store` | Lua script parity with MemoryStore, Redis-clock window, **3,000 concurrent attempts over 20 connections → exactly 100 winners, 100 buyers, 100 stream events** |
 | `integration/order-persister` | exactly-once persistence, **crash between DB commit and XACK → no duplicates**, takeover from a dead consumer |
-| `web/App.test` | status rendering, every purchase outcome, button disabled outside the window, **auto-retry on 503**, purchase lookup |
+| `web/App.test` | status rendering, every purchase outcome, button disabled outside the window, **auto-retry on 503**, purchase lookup, **re-fetches status the moment the countdown hits zero** |
 
-Current result: **server 49/49, web 9/9 passing.**
+Current result: **server 49/49, web 10/10 passing.**
+
+### Code quality & CI
+
+```bash
+npm run check     # ESLint + Prettier check + TypeScript typecheck (server & web)
+npm run format    # auto-format
+```
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request:
+
+| Job | Steps |
+|---|---|
+| **quality** | lint · format check · typecheck |
+| **server** | real Redis + Postgres service containers → all 49 tests (none skipped) → build → start 2 API processes + worker → **two stress runs that fail the build if any invariant breaks** (10k users / 300 items, and one user clicking 3,000 times) |
+| **web** | component tests · production build |
 
 ### Stress tests
 
@@ -334,8 +360,10 @@ The ~179k orders created in phase 1 were all persisted to Postgres by the worker
 
 ```
 .
+├── .github/workflows/ci.yml    # lint, typecheck, tests on real Redis/Postgres, stress gates
 ├── docker-compose.yml          # nginx(web) + api×3 + worker + redis + postgres
-├── docs/                       # architecture diagram, screenshot, chaos log
+├── eslint.config.mjs           # lint (TypeScript + React hooks); Prettier in .prettierrc.json
+├── docs/                       # architecture diagram, screenshot, chaos log, Postman collection
 ├── server/
 │   ├── src/
 │   │   ├── domain/sale.ts           # pure types + rules (state machine, id normalisation)

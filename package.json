@@ -2,12 +2,27 @@
   "name": "flash-sale",
   "private": true,
   "scripts": {
-    "install:all": "npm --prefix server ci && npm --prefix web ci",
+    "install:all": "npm ci && npm --prefix server ci && npm --prefix web ci",
     "test": "npm --prefix server test && npm --prefix web test",
+    "test:all": "docker compose up -d --wait redis postgres && REDIS_URL=redis://127.0.0.1:6379 DATABASE_URL=postgres://flash:flash@127.0.0.1:5432/flash npm --prefix server test && npm --prefix web test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix web run typecheck",
+    "check": "npm run lint && npm run format:check && npm run typecheck",
     "dev:api": "npm --prefix server run dev",
     "dev:worker": "npm --prefix server run dev:worker",
     "dev:web": "npm --prefix web run dev",
     "stress": "npm --prefix server run stress --",
     "stress:throughput": "npm --prefix server run stress:throughput --"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "<6.1",
+    "typescript-eslint": "^8.74.0"
   }
 }

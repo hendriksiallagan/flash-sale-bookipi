@@ -17,7 +17,15 @@ export function saleKeys(saleId: string): SaleKeys {
 type ScriptResult = string[];
 
 interface SaleCommands {
-  fsInit(meta: string, buyers: string, orders: string, startsAt: number, endsAt: number, stock: number, force: string): Promise<number>;
+  fsInit(
+    meta: string,
+    buyers: string,
+    orders: string,
+    startsAt: number,
+    endsAt: number,
+    stock: number,
+    force: string,
+  ): Promise<number>;
   fsPurchase(meta: string, buyers: string, orders: string, userId: string): Promise<ScriptResult>;
   fsSnapshot(meta: string): Promise<ScriptResult>;
 }
@@ -97,14 +105,23 @@ export class RedisStore implements SaleStore {
 
   async reset(config: SaleConfig): Promise<SaleSnapshot> {
     const { meta, buyers, orders } = this.keys;
-    await this.call(() => this.redis.fsInit(meta, buyers, orders, config.startsAt, config.endsAt, config.totalStock, '1'));
+    await this.call(() =>
+      this.redis.fsInit(meta, buyers, orders, config.startsAt, config.endsAt, config.totalStock, '1'),
+    );
     return (await this.getSnapshot())!;
   }
 
   async getSnapshot(): Promise<SaleSnapshot | null> {
     const r = await this.call(() => this.redis.fsSnapshot(this.keys.meta));
     if (r.length === 0) return null;
-    const [startsAt, endsAt, totalStock, remaining, epoch, now] = r.map(Number) as [number, number, number, number, number, number];
+    const [startsAt, endsAt, totalStock, remaining, epoch, now] = r.map(Number) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
     return { config: { startsAt, endsAt, totalStock }, remainingStock: Math.max(0, remaining), epoch, now };
   }
 

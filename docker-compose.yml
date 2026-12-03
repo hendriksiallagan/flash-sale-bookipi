@@ -7,11 +7,11 @@ services:
     # AOF with fsync every second: survives a restart with at most ~1s of writes lost.
     # Use --appendfsync always for zero loss at a throughput cost (see README trade-offs).
     # noeviction: Redis must refuse writes rather than silently drop sale keys under memory pressure.
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
-    ports: ["6379:6379"]
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec', '--maxmemory-policy', 'noeviction']
+    ports: ['6379:6379']
     volumes: [redis-data:/data]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 2s
       retries: 15
 
@@ -21,10 +21,10 @@ services:
       POSTGRES_USER: flash
       POSTGRES_PASSWORD: flash
       POSTGRES_DB: flash
-    ports: ["5432:5432"]
+    ports: ['5432:5432']
     volumes: [pg-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U flash"]
+      test: ['CMD-SHELL', 'pg_isready -U flash']
       interval: 2s
       retries: 15
 
@@ -43,14 +43,14 @@ services:
       SALE_END: ${SALE_END:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
       LOG_LEVEL: ${LOG_LEVEL:-warn}
-      STATUS_CACHE_MS: "200"
+      STATUS_CACHE_MS: '200'
     depends_on:
       redis: { condition: service_healthy }
     restart: unless-stopped
 
   worker:
     build: ./server
-    command: ["node", "dist/worker/index.js"]
+    command: ['node', 'dist/worker/index.js']
     environment:
       <<: *app-env
       # Stable name: after a restart the worker re-reads its own un-acked entries immediately.
@@ -62,7 +62,7 @@ services:
 
   web:
     build: ./web
-    ports: ["8080:80"]
+    ports: ['8080:80']
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped

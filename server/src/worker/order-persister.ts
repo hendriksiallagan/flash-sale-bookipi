@@ -95,7 +95,13 @@ export class OrderPersister {
   /** Takes over entries stuck with consumers that died mid-batch. */
   async claimStale(): Promise<number> {
     const res = (await this.redis.xautoclaim(
-      this.stream, this.group, this.opts.consumer, this.claimIdleMs, '0-0', 'COUNT', this.batchSize,
+      this.stream,
+      this.group,
+      this.opts.consumer,
+      this.claimIdleMs,
+      '0-0',
+      'COUNT',
+      this.batchSize,
     )) as [string, StreamEntry[], string[]?];
     const entries = (res[1] ?? []).filter((e) => e && e[1]);
     return this.persist(entries);
@@ -106,10 +112,16 @@ export class OrderPersister {
     let res: [string, StreamEntry[]][] | null;
     try {
       res = (await this.redis.call(
-        'XREADGROUP', 'GROUP', this.group, this.opts.consumer,
-        'COUNT', this.batchSize,
+        'XREADGROUP',
+        'GROUP',
+        this.group,
+        this.opts.consumer,
+        'COUNT',
+        this.batchSize,
         ...(this.cursor === '>' ? ['BLOCK', this.blockMs] : []),
-        'STREAMS', this.stream, this.cursor,
+        'STREAMS',
+        this.stream,
+        this.cursor,
       )) as [string, StreamEntry[]][] | null;
     } catch (err) {
       if (String((err as Error).message).includes('NOGROUP')) {

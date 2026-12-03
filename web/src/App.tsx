@@ -86,7 +86,11 @@ export function App() {
       const res = await api.lookup(trimmed);
       setFeedback(
         res.purchased
-          ? { tone: 'success', title: 'Confirmed', detail: `${res.userId} secured an item at ${time(res.purchasedAt)}.` }
+          ? {
+              tone: 'success',
+              title: 'Confirmed',
+              detail: `${res.userId} secured an item at ${time(res.purchasedAt)}.`,
+            }
           : { tone: 'info', title: 'No purchase found', detail: `${res.userId} has not secured an item.` },
       );
     } catch (err) {
@@ -127,12 +131,15 @@ export function App() {
             {status ? (
               <>
                 <div className="clock" data-testid="countdown">
-                  {status.state === 'upcoming' && (
-                    <>
-                      <span>Starts in</span>
-                      <strong>{formatCountdown(startsAt - now)}</strong>
-                    </>
-                  )}
+                  {status.state === 'upcoming' &&
+                    (startsAt - now > 0 ? (
+                      <>
+                        <span>Starts in</span>
+                        <strong>{formatCountdown(startsAt - now)}</strong>
+                      </>
+                    ) : (
+                      <span>Starting…</span>
+                    ))}
                   {(status.state === 'active' || status.state === 'sold_out') && (
                     <>
                       <span>Ends in</span>
@@ -142,7 +149,14 @@ export function App() {
                   {status.state === 'ended' && <span>Ended at {new Date(endsAt).toLocaleString()}</span>}
                 </div>
 
-                <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={status.totalStock} aria-valuenow={status.remainingStock} aria-label="Remaining stock">
+                <div
+                  className="meter"
+                  role="meter"
+                  aria-valuemin={0}
+                  aria-valuemax={status.totalStock}
+                  aria-valuenow={status.remainingStock}
+                  aria-label="Remaining stock"
+                >
                   <div className="meter-fill" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="stock" data-testid="stock">

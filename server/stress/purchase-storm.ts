@@ -114,7 +114,9 @@ async function main() {
   shuffle(requests);
 
   console.log(`\n⚡ Flash-sale storm → ${o.target}`);
-  console.log(`   sale=${sale.saleId} epoch=${sale.epoch} stock=${stock} users=${fmt(users, 0)} requests=${fmt(requests.length, 0)} concurrency=${concurrency}\n`);
+  console.log(
+    `   sale=${sale.saleId} epoch=${sale.epoch} stock=${stock} users=${fmt(users, 0)} requests=${fmt(requests.length, 0)} concurrency=${concurrency}\n`,
+  );
 
   const t0 = performance.now();
   const outcomes = await pool(requests, concurrency, attempt);
@@ -156,17 +158,17 @@ async function main() {
     new Set(successUsers).size === successUsers.length,
     `${successUsers.length} SUCCESS responses`,
   ]);
-  checks.push([
-    'every SUCCESS response is backed by server state',
-    successUsers.every((u) => owners.has(u)),
-    '',
-  ]);
+  checks.push(['every SUCCESS response is backed by server state', successUsers.every((u) => owners.has(u)), '']);
   // A user can own an item without having seen SUCCESS only if their request failed
   // ambiguously (e.g. connection dropped after commit) and the retry said ALREADY_PURCHASED.
   const errored = new Set(outcomes.filter((r) => r.sawError).map((r) => r.userId));
   const successSet = new Set(successUsers);
   const phantom = [...owners].filter((u) => !successSet.has(u) && !errored.has(u));
-  checks.push(['no phantom purchases', phantom.length === 0, `${owners.size - successSet.size} recovered via idempotent retry`]);
+  checks.push([
+    'no phantom purchases',
+    phantom.length === 0,
+    `${owners.size - successSet.size} recovered via idempotent retry`,
+  ]);
 
   const errors = outcomes.filter((r) => r.status === 0 || r.status >= 500).length;
   checks.push(['no request failed after retries', errors === 0, `${errors} failed`]);
@@ -182,7 +184,8 @@ async function main() {
     const t = performance.now();
     while (Date.now() < deadline) {
       rows = Number(
-        (await db.query('SELECT count(*) FROM orders WHERE sale_id=$1 AND epoch=$2', [sale.saleId, sale.epoch])).rows[0].count,
+        (await db.query('SELECT count(*) FROM orders WHERE sale_id=$1 AND epoch=$2', [sale.saleId, sale.epoch])).rows[0]
+          .count,
       );
       if (rows >= expected) break;
       await new Promise((r) => setTimeout(r, 200));

@@ -22,12 +22,14 @@ describe('normalizeUserId', () => {
   it('trims and lower-cases so the same person cannot buy twice with different casing', () => {
     expect(normalizeUserId('  Alice@Example.COM ')).toBe('alice@example.com');
   });
-  it.each([['', ''], ['spaces', 'a b'], ['too long', 'x'.repeat(65)], ['symbols', 'bob;drop']])(
-    'rejects %s',
-    (_label, value) => {
-      expect(normalizeUserId(value)).toBeNull();
-    },
-  );
+  it.each([
+    ['', ''],
+    ['spaces', 'a b'],
+    ['too long', 'x'.repeat(65)],
+    ['symbols', 'bob;drop'],
+  ])('rejects %s', (_label, value) => {
+    expect(normalizeUserId(value)).toBeNull();
+  });
   it('rejects non-strings', () => {
     expect(normalizeUserId(42)).toBeNull();
     expect(normalizeUserId(undefined)).toBeNull();

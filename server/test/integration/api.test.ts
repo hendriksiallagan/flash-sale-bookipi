@@ -111,7 +111,10 @@ describe('HTTP API', () => {
     expect(denied.statusCode).toBe(401);
 
     const ok = await app.inject({
-      method: 'POST', url: '/api/admin/sale/reset', payload: body, headers: { 'x-admin-token': 'secret' },
+      method: 'POST',
+      url: '/api/admin/sale/reset',
+      payload: body,
+      headers: { 'x-admin-token': 'secret' },
     });
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ totalStock: 5, remainingStock: 5, epoch: 2 });

@@ -57,7 +57,10 @@ export class SaleService {
   private cached: { view: SaleStatusView; expiresAt: number } | null = null;
   private inflight: Promise<SaleStatusView> | null = null;
 
-  constructor(private readonly store: SaleStore, options: SaleServiceOptions) {
+  constructor(
+    private readonly store: SaleStore,
+    options: SaleServiceOptions,
+  ) {
     this.saleId = options.saleId;
     this.statusCacheMs = options.statusCacheMs ?? 0;
   }

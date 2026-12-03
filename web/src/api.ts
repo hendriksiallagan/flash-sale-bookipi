@@ -26,7 +26,11 @@ export interface PurchaseLookup {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly retryable: boolean) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryable: boolean,
+  ) {
     super(message);
   }
 }
@@ -51,7 +55,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   status: () => call<SaleStatus>('/api/sale'),
-  purchase: (userId: string) => call<PurchaseResponse>('/api/purchases', { method: 'POST', body: JSON.stringify({ userId }) }),
+  purchase: (userId: string) =>
+    call<PurchaseResponse>('/api/purchases', { method: 'POST', body: JSON.stringify({ userId }) }),
   lookup: (userId: string) => call<PurchaseLookup>(`/api/purchases/${encodeURIComponent(userId)}`),
 };
 

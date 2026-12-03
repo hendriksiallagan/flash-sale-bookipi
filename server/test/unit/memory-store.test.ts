@@ -28,7 +28,10 @@ describe('MemoryStore', () => {
     const first = await store.purchase('a');
     now = 1_600;
     const second = await store.purchase('a');
-    expect(second).toEqual({ result: 'ALREADY_PURCHASED', purchasedAt: first.result === 'SUCCESS' ? first.purchasedAt : -1 });
+    expect(second).toEqual({
+      result: 'ALREADY_PURCHASED',
+      purchasedAt: first.result === 'SUCCESS' ? first.purchasedAt : -1,
+    });
     expect((await store.getSnapshot())!.remainingStock).toBe(1);
   });
 

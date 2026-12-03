@@ -45,7 +45,12 @@ describe('App', () => {
       'GET /api/sale': () => ({ status: 200, body: status() }),
       'POST /api/purchases': () => ({
         status: 201,
-        body: { result: 'SUCCESS', userId: 'alice', message: 'Congratulations!', purchasedAt: new Date().toISOString() },
+        body: {
+          result: 'SUCCESS',
+          userId: 'alice',
+          message: 'Congratulations!',
+          purchasedAt: new Date().toISOString(),
+        },
       }),
     });
     render(<App />);
@@ -88,7 +93,10 @@ describe('App', () => {
       'POST /api/purchases': () =>
         ++calls === 1
           ? { status: 503, body: { error: 'SERVICE_UNAVAILABLE', message: 'busy' } }
-          : { status: 201, body: { result: 'SUCCESS', userId: 'dan', message: 'ok', purchasedAt: new Date().toISOString() } },
+          : {
+              status: 201,
+              body: { result: 'SUCCESS', userId: 'dan', message: 'ok', purchasedAt: new Date().toISOString() },
+            },
     });
     render(<App />);
     await screen.findByText('Live now');
@@ -115,5 +123,31 @@ describe('formatCountdown', () => {
   it('formats hh:mm:ss and clamps at zero', () => {
     expect(formatCountdown(3_723_000)).toBe('01:02:03');
     expect(formatCountdown(-5)).toBe('00:00:00');
+  });
+});
+
+describe('sale opening', () => {
+  it('asks the server again as soon as the countdown reaches zero', async () => {
+    let opened = false;
+    const startsAt = Date.now() + 600;
+    mockFetch({
+      'GET /api/sale': () => ({
+        status: 200,
+        body: status(
+          opened
+            ? { state: 'active' }
+            : {
+                state: 'upcoming',
+                startsAt: new Date(startsAt).toISOString(),
+                endsAt: new Date(startsAt + 60_000).toISOString(),
+              },
+        ),
+      }),
+    });
+    render(<App />);
+    expect(await screen.findByText('Upcoming')).toBeInTheDocument();
+    opened = true;
+    // Well before the 1.5s poll interval would fire.
+    expect(await screen.findByText('Live now', {}, { timeout: 1_200 })).toBeInTheDocument();
   });
 });

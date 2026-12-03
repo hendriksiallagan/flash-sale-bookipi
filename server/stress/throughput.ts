@@ -11,7 +11,12 @@
 import autocannon from 'autocannon';
 import { fmt, opts, resetSale } from './lib.js';
 
-const o = opts({ target: 'http://localhost:3000', 'admin-token': 'dev-admin-token', duration: '15', connections: '200' });
+const o = opts({
+  target: 'http://localhost:3000',
+  'admin-token': 'dev-admin-token',
+  duration: '15',
+  connections: '200',
+});
 
 async function bench(title: string, extra: Partial<autocannon.Options>) {
   const result = await autocannon({
@@ -58,7 +63,9 @@ async function main() {
   rows.push(await bench('GET /api/sale (status polling)', { requests: [{ method: 'GET', path: '/api/sale' }] }));
 
   console.table(rows);
-  console.log('Note: in "buy (unique users)" every 201 is a real sale; non-2xx in the sold-out phase are the expected 410s.');
+  console.log(
+    'Note: in "buy (unique users)" every 201 is a real sale; non-2xx in the sold-out phase are the expected 410s.',
+  );
 }
 
 main().catch((err) => {

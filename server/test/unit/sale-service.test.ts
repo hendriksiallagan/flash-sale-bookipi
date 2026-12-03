@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { InvalidSaleConfigError, InvalidUserIdError, SaleNotInitializedError, SaleService } from '../../src/services/sale-service.js';
+import {
+  InvalidSaleConfigError,
+  InvalidUserIdError,
+  SaleNotInitializedError,
+  SaleService,
+} from '../../src/services/sale-service.js';
 import { MemoryStore } from '../../src/store/memory-store.js';
 
 const window = { startsAt: Date.now() - 1_000, endsAt: Date.now() + 60_000, totalStock: 3 };
@@ -54,6 +59,8 @@ describe('SaleService', () => {
 
   it('validates reset input', async () => {
     const { service } = await setup();
-    await expect(service.reset({ startsAt: 10, endsAt: 5, totalStock: 1 })).rejects.toBeInstanceOf(InvalidSaleConfigError);
+    await expect(service.reset({ startsAt: 10, endsAt: 5, totalStock: 1 })).rejects.toBeInstanceOf(
+      InvalidSaleConfigError,
+    );
   });
 });

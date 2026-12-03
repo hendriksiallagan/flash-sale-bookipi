@@ -39,7 +39,8 @@ export function computeSaleState(snapshot: Pick<SaleSnapshot, 'config' | 'remain
 }
 
 export function validateSaleConfig(config: SaleConfig): string | null {
-  if (!Number.isFinite(config.startsAt) || !Number.isFinite(config.endsAt)) return 'startsAt/endsAt must be valid dates';
+  if (!Number.isFinite(config.startsAt) || !Number.isFinite(config.endsAt))
+    return 'startsAt/endsAt must be valid dates';
   if (config.endsAt <= config.startsAt) return 'endsAt must be after startsAt';
   if (!Number.isInteger(config.totalStock) || config.totalStock < 0) return 'totalStock must be a non-negative integer';
   return null;
