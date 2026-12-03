@@ -1,0 +1,110 @@
+{
+  "info": {
+    "name": "Flash Sale API",
+    "description": "All endpoints of the flash-sale system. Set `baseUrl` to http://localhost:8080 (docker compose) or http://localhost:3000 (npm run dev:api).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminToken", "value": "dev-admin-token" },
+    { "key": "userId", "value": "alice" }
+  ],
+  "item": [
+    {
+      "name": "Get sale status",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/sale" }
+    },
+    {
+      "name": "Buy (attempt purchase)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{userId}}\"\n}" },
+        "url": "{{baseUrl}}/api/purchases"
+      }
+    },
+    {
+      "name": "Check my purchase",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/purchases/{{userId}}" }
+    },
+    {
+      "name": "Admin: reset - starts in 30s, lasts 1h, stock 100",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const now = Date.now();",
+              "pm.variables.set('startsAt', now + 30 * 1000);",
+              "pm.variables.set('endsAt', now + 30 * 1000 + 60 * 60 * 1000);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-admin-token", "value": "{{adminToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"totalStock\": 100,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}" },
+        "url": "{{baseUrl}}/api/admin/sale/reset"
+      }
+    },
+    {
+      "name": "Admin: reset - live now, stock 1 (sold-out demo)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const now = Date.now();",
+              "pm.variables.set('startsAt', now - 1000);",
+              "pm.variables.set('endsAt', now + 60 * 60 * 1000);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-admin-token", "value": "{{adminToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"totalStock\": 1,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}" },
+        "url": "{{baseUrl}}/api/admin/sale/reset"
+      }
+    },
+    {
+      "name": "Admin: reset - live now, ends in 60s (ended demo)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const now = Date.now();",
+              "pm.variables.set('startsAt', now - 1000);",
+              "pm.variables.set('endsAt', now + 60 * 1000);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-admin-token", "value": "{{adminToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"totalStock\": 10,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}" },
+        "url": "{{baseUrl}}/api/admin/sale/reset"
+      }
+    },
+    {
+      "name": "Health / readiness",
+      "request": { "method": "GET", "url": "{{baseUrl}}/ready" }
+    }
+  ]
+}
