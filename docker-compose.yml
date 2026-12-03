@@ -10,9 +10,9 @@ services:
     command:
       - redis-server
       - --appendonly
-      - "yes"
+      - 'yes'
       - --appendfsync
-      - "${REDIS_FSYNC:-everysec}"
+      - '${REDIS_FSYNC:-everysec}'
       - --maxmemory-policy
       - noeviction
     ports: ['6379:6379']

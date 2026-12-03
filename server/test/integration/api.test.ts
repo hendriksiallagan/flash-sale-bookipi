@@ -96,10 +96,7 @@ describe('HTTP API', () => {
     const store = new MemoryStore();
     await start({ store });
     store.purchase = async () => {
-      throw Object.assign(
-        new Error('Server overloaded'),
-        { statusCode: 503 },
-      );
+      throw Object.assign(new Error('Server overloaded'), { statusCode: 503 });
     };
     const res = await buy('alice');
     expect(res.statusCode).toBe(503);

@@ -176,9 +176,7 @@ async function main() {
     ALREADY_PURCHASED: 409,
     SOLD_OUT: 410,
   };
-  const errors = outcomes.filter(
-    (r) => validOutcomes[r.result] !== r.status,
-  ).length;
+  const errors = outcomes.filter((r) => validOutcomes[r.result] !== r.status).length;
   checks.push(['no request failed after retries', errors === 0, `${errors} failed`]);
 
   const status = (await (await fetch(`${o.target}/api/sale`)).json()) as { remainingStock: number };

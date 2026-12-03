@@ -48,7 +48,10 @@
           { "key": "Content-Type", "value": "application/json" },
           { "key": "x-admin-token", "value": "{{adminToken}}" }
         ],
-        "body": { "mode": "raw", "raw": "{\n  \"totalStock\": 100,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}" },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"totalStock\": 100,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}"
+        },
         "url": "{{baseUrl}}/api/admin/sale/reset"
       }
     },
@@ -73,7 +76,10 @@
           { "key": "Content-Type", "value": "application/json" },
           { "key": "x-admin-token", "value": "{{adminToken}}" }
         ],
-        "body": { "mode": "raw", "raw": "{\n  \"totalStock\": 1,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}" },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"totalStock\": 1,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}"
+        },
         "url": "{{baseUrl}}/api/admin/sale/reset"
       }
     },
@@ -98,7 +104,10 @@
           { "key": "Content-Type", "value": "application/json" },
           { "key": "x-admin-token", "value": "{{adminToken}}" }
         ],
-        "body": { "mode": "raw", "raw": "{\n  \"totalStock\": 10,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}" },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"totalStock\": 10,\n  \"startsAt\": {{startsAt}},\n  \"endsAt\": {{endsAt}}\n}"
+        },
         "url": "{{baseUrl}}/api/admin/sale/reset"
       }
     },

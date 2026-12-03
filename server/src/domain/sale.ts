@@ -39,10 +39,12 @@ export function computeSaleState(snapshot: Pick<SaleSnapshot, 'config' | 'remain
 }
 
 export function validateSaleConfig(config: SaleConfig): string | null {
-  if (!Number.isSafeInteger(config.startsAt) ||
-      !Number.isSafeInteger(config.endsAt) ||
-      !Number.isFinite(new Date(config.startsAt).getTime()) ||
-      !Number.isFinite(new Date(config.endsAt).getTime())) {
+  if (
+    !Number.isSafeInteger(config.startsAt) ||
+    !Number.isSafeInteger(config.endsAt) ||
+    !Number.isFinite(new Date(config.startsAt).getTime()) ||
+    !Number.isFinite(new Date(config.endsAt).getTime())
+  ) {
     return 'startsAt/endsAt must be valid dates';
   }
 
@@ -50,8 +52,7 @@ export function validateSaleConfig(config: SaleConfig): string | null {
     return 'endsAt must be after startsAt';
   }
 
-  if (!Number.isSafeInteger(config.totalStock) ||
-      config.totalStock < 0) {
+  if (!Number.isSafeInteger(config.totalStock) || config.totalStock < 0) {
     return 'totalStock must be a non-negative safe integer';
   }
 

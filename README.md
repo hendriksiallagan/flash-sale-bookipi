@@ -36,6 +36,7 @@ flowchart TB
     R -->|"XREADGROUP / XAUTOCLAIM"| W["Order Worker"]
     W -->|"INSERT … ON CONFLICT DO NOTHING, then XACK"| P[("PostgreSQL<br/>orders")]
 ```
+
 </details>
 
 ### Purchase sequence
@@ -60,14 +61,14 @@ sequenceDiagram
 
 ### Components
 
-| Component | Responsibility | Why this choice |
-|---|---|---|
-| **React SPA** | Status + countdown, user ID input, Buy Now, result feedback, "did I get one?" | Polls status every 1.5 s. Corrects for clock skew using `serverTime`. Retries 503s/network errors with jittered backoff (safe because the server is idempotent). |
-| **Nginx** | Serves static files, load-balances API replicas (`least_conn`), per-IP rate limit on purchases, retries `POST` on another replica after a 503 or connection error | Cheap protection at the edge. Static assets never reach Node. |
-| **Fastify API** (×N) | Validation, mapping outcomes to HTTP, micro-caching status, load shedding | Fastify is one of the fastest Node frameworks. The API is **stateless**, so you scale it by adding replicas (or `WEB_CONCURRENCY` for `node:cluster`). |
-| **Redis** | Source of truth for the sale: window, remaining stock, buyers, order stream | Single-threaded command execution gives true atomicity for Lua scripts, at around 100k script calls/s per instance. Redis `TIME` gives **one clock** for every API node. |
-| **Order worker** | Moves orders from the stream to Postgres | Consumer group with at-least-once delivery plus an idempotent insert, which gives an exactly-once effect. Reclaims entries left by dead consumers (`XAUTOCLAIM`). |
-| **PostgreSQL** | Durable system of record for orders (fulfilment, payments, reporting) | `PRIMARY KEY (sale_id, epoch, user_id)` enforces one-per-user a second time at the database level. |
+| Component            | Responsibility                                                                                                                                                    | Why this choice                                                                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **React SPA**        | Status + countdown, user ID input, Buy Now, result feedback, "did I get one?"                                                                                     | Polls status every 1.5 s. Corrects for clock skew using `serverTime`. Retries 503s/network errors with jittered backoff (safe because the server is idempotent).         |
+| **Nginx**            | Serves static files, load-balances API replicas (`least_conn`), per-IP rate limit on purchases, retries `POST` on another replica after a 503 or connection error | Cheap protection at the edge. Static assets never reach Node.                                                                                                            |
+| **Fastify API** (×N) | Validation, mapping outcomes to HTTP, micro-caching status, load shedding                                                                                         | Fastify is one of the fastest Node frameworks. The API is **stateless**, so you scale it by adding replicas (or `WEB_CONCURRENCY` for `node:cluster`).                   |
+| **Redis**            | Source of truth for the sale: window, remaining stock, buyers, order stream                                                                                       | Single-threaded command execution gives true atomicity for Lua scripts, at around 100k script calls/s per instance. Redis `TIME` gives **one clock** for every API node. |
+| **Order worker**     | Moves orders from the stream to Postgres                                                                                                                          | Consumer group with at-least-once delivery plus an idempotent insert, which gives an exactly-once effect. Reclaims entries left by dead consumers (`XAUTOCLAIM`).        |
+| **PostgreSQL**       | Durable system of record for orders (fulfilment, payments, reporting)                                                                                             | `PRIMARY KEY (sale_id, epoch, user_id)` enforces one-per-user a second time at the database level.                                                                       |
 
 ---
 
@@ -75,13 +76,13 @@ sequenceDiagram
 
 ### 2.1 Concurrency control: why a Redis Lua script?
 
-| Option | Verdict |
-|---|---|
-| `SELECT … FOR UPDATE` / row lock in SQL | Correct, but every attempt (100k+) contends on **one hot row**. Throughput is bounded by lock hand-off time, and connection pools get exhausted. |
-| Optimistic locking (version column) | Under massive contention almost every attempt fails and retries, so it wastes most of its work. |
-| Distributed lock (Redlock) + read/modify/write | Several round-trips per attempt, lock-expiry edge cases, and lower throughput than doing the work atomically in Redis. |
-| Queue all requests, single consumer decides | Correct and fair, but the user waits for an async answer, so you need polling or websockets for the result and the design gets more complex. A good **next step** for "waiting room" UX (see §6). |
-| ✅ **Atomic Lua script in Redis** | One round-trip, no locks, no retries, O(1). Check-and-write cannot interleave. The result is synchronous, so the user knows immediately. |
+| Option                                         | Verdict                                                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SELECT … FOR UPDATE` / row lock in SQL        | Correct, but every attempt (100k+) contends on **one hot row**. Throughput is bounded by lock hand-off time, and connection pools get exhausted.                                                  |
+| Optimistic locking (version column)            | Under massive contention almost every attempt fails and retries, so it wastes most of its work.                                                                                                   |
+| Distributed lock (Redlock) + read/modify/write | Several round-trips per attempt, lock-expiry edge cases, and lower throughput than doing the work atomically in Redis.                                                                            |
+| Queue all requests, single consumer decides    | Correct and fair, but the user waits for an async answer, so you need polling or websockets for the result and the design gets more complex. A good **next step** for "waiting room" UX (see §6). |
+| ✅ **Atomic Lua script in Redis**              | One round-trip, no locks, no retries, O(1). Check-and-write cannot interleave. The result is synchronous, so the user knows immediately.                                                          |
 
 The **decision order** inside the script is deliberate:
 
@@ -101,7 +102,7 @@ Writing to Postgres synchronously inside the request would put the database on t
 - `XACK`s **only after commit**. A crash in between causes a harmless replay.
 - re-reads its own pending entries on restart, and `XAUTOCLAIM`s entries stuck with dead consumers.
 
-**Trade-off:** Postgres is *eventually* consistent with Redis (milliseconds in practice; see stress results). Redis is the source of truth for "did I get one?", and Postgres is the durable record for fulfilment.
+**Trade-off:** Postgres is _eventually_ consistent with Redis (milliseconds in practice; see stress results). Redis is the source of truth for "did I get one?", and Postgres is the durable record for fulfilment.
 
 ### 2.3 Throughput & scalability
 
@@ -119,7 +120,7 @@ Writing to Postgres synchronously inside the request would put the database on t
 - **Multi-instance boot**: `init` is "create if not exists". The first instance creates the sale and the rest adopt the stored config.
 - **Epochs**: an admin reset (used by the stress tests) bumps an `epoch`, so DB rows from different runs never collide. The orders stream is deliberately **not** deleted on reset, so events that have not been persisted yet survive.
 
-### 2.5 Things I deliberately did *not* build (pragmatism)
+### 2.5 Things I deliberately did _not_ build (pragmatism)
 
 - **Authentication**: the spec asks for a user identifier in a text box, and I trust it. In production `userId` would come from a verified session/JWT, plus bot protection (CAPTCHA / proof-of-work) in front of Buy Now.
 - **Payments / reservation expiry**: a "win" is final here. A real system would reserve for N minutes and return stock on payment timeout (a delayed job that `HINCRBY +1` and `HDEL` the buyer, atomically).
@@ -129,21 +130,22 @@ Writing to Postgres synchronously inside the request would put the database on t
 
 ## 3. Fault tolerance: what can go wrong and what happens
 
-| Failure | Behaviour |
-|---|---|
-| **API instance crashes** (even mid-request) | It holds no state. Nginx `proxy_next_upstream` retries on another replica (purchase is idempotent). The `node:cluster` primary / Docker `restart` replaces it. *Verified by the chaos run below.* |
-| **Client times out / connection drops after commit** | The client retries and gets `ALREADY_PURCHASED`, and `GET /api/purchases/:id` confirms it. The user can never get two items. |
-| **Redis unreachable** | Fail fast with `503 Retry-After: 1`. `/ready` turns red so the LB stops routing. No purchase is half-applied (the script is atomic). |
-| **Redis restarts** | AOF (`appendfsync everysec`) restores state. Worst case is losing about 1 s of writes. For zero loss use `appendfsync always` (slower) or replicas + `WAIT 1` (see §6). `maxmemory-policy noeviction` prevents silent key eviction. |
-| **Worker crashes** (before/after DB commit) | Un-acked entries stay pending. They are re-read on restart (stable `WORKER_NAME`) or claimed by another worker after 30 s. Duplicates are absorbed by the PK. *Covered by integration tests.* |
-| **Postgres down / slow** | **Purchases are unaffected.** The worker backs off and retries, and the stream buffers orders until the DB is back. |
-| **Traffic far above capacity** | Edge rate limit (429), load shedding (503) and client retries with jitter. Degrades gracefully instead of collapsing. |
+| Failure                                              | Behaviour                                                                                                                                                                                                                           |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **API instance crashes** (even mid-request)          | It holds no state. Nginx `proxy_next_upstream` retries on another replica (purchase is idempotent). The `node:cluster` primary / Docker `restart` replaces it. _Verified by the chaos run below._                                   |
+| **Client times out / connection drops after commit** | The client retries and gets `ALREADY_PURCHASED`, and `GET /api/purchases/:id` confirms it. The user can never get two items.                                                                                                        |
+| **Redis unreachable**                                | Fail fast with `503 Retry-After: 1`. `/ready` turns red so the LB stops routing. No purchase is half-applied (the script is atomic).                                                                                                |
+| **Redis restarts**                                   | AOF (`appendfsync everysec`) restores state. Worst case is losing about 1 s of writes. For zero loss use `appendfsync always` (slower) or replicas + `WAIT 1` (see §6). `maxmemory-policy noeviction` prevents silent key eviction. |
+| **Worker crashes** (before/after DB commit)          | Un-acked entries stay pending. They are re-read on restart (stable `WORKER_NAME`) or claimed by another worker after 30 s. Duplicates are absorbed by the PK. _Covered by integration tests._                                       |
+| **Postgres down / slow**                             | **Purchases are unaffected.** The worker backs off and retries, and the stream buffers orders until the DB is back.                                                                                                                 |
+| **Traffic far above capacity**                       | Edge rate limit (429), load shedding (503) and client retries with jitter. Degrades gracefully instead of collapsing.                                                                                                               |
 
 ---
 
 ## 4. Running it
 
 ### Prerequisites
+
 - Node.js 22.22.2 or a compatible newer Node.js 22 release, and npm.
 - Docker + Docker Compose (for the full stack), **or** local `redis-server` / Postgres
 
@@ -155,7 +157,7 @@ docker compose up --build
 ```
 
 - App: **http://localhost:8080** (nginx → 3 API replicas → Redis → worker → Postgres)
-- The default sale starts **30 s after boot** and lasts 1 h, so you can watch the countdown go from *Upcoming* to *Live now*.
+- The default sale starts **30 s after boot** and lasts 1 h, so you can watch the countdown go from _Upcoming_ to _Live now_.
 - Set a specific window: `SALE_START=2026-12-01T10:00:00Z SALE_END=2026-12-01T11:00:00Z SALE_STOCK=500 docker compose up --build`
   (the config is applied when the sale is first created. To change a running sale use the admin reset below or `docker compose down -v`.)
 
@@ -187,31 +189,31 @@ Production build: `cd server && npm run build && npm start` (`WEB_CONCURRENCY=4`
 
 ### Configuration (server)
 
-| Env | Default | Meaning |
-|---|---|---|
-| `STORE` | `redis` | `redis` or `memory` (single process only) |
-| `REDIS_URL` | `redis://127.0.0.1:6379` | |
-| `DATABASE_URL` | `postgres://flash:flash@127.0.0.1:5432/flash` | worker only |
-| `SALE_ID` | `limited-edition-001` | namespace for keys and rows |
-| `SALE_START` / `SALE_END` | now+30 s / start+1 h | ISO-8601 or epoch ms |
-| `SALE_STOCK` | `100` | |
-| `ADMIN_TOKEN` | *(unset = admin API disabled)* | |
-| `WEB_CONCURRENCY` | `1` | API processes (`node:cluster`) |
-| `STATUS_CACHE_MS` | `200` | status micro-cache |
-| `MAX_EVENT_LOOP_DELAY_MS` | `1000` | load-shedding threshold (0 = off) |
-| `PORT`, `HOST`, `LOG_LEVEL`, `CORS_ORIGIN`, `WORKER_NAME` | | |
+| Env                                                       | Default                                       | Meaning                                   |
+| --------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- |
+| `STORE`                                                   | `redis`                                       | `redis` or `memory` (single process only) |
+| `REDIS_URL`                                               | `redis://127.0.0.1:6379`                      |                                           |
+| `DATABASE_URL`                                            | `postgres://flash:flash@127.0.0.1:5432/flash` | worker only                               |
+| `SALE_ID`                                                 | `limited-edition-001`                         | namespace for keys and rows               |
+| `SALE_START` / `SALE_END`                                 | now+30 s / start+1 h                          | ISO-8601 or epoch ms                      |
+| `SALE_STOCK`                                              | `100`                                         |                                           |
+| `ADMIN_TOKEN`                                             | _(unset = admin API disabled)_                |                                           |
+| `WEB_CONCURRENCY`                                         | `1`                                           | API processes (`node:cluster`)            |
+| `STATUS_CACHE_MS`                                         | `200`                                         | status micro-cache                        |
+| `MAX_EVENT_LOOP_DELAY_MS`                                 | `1000`                                        | load-shedding threshold (0 = off)         |
+| `PORT`, `HOST`, `LOG_LEVEL`, `CORS_ORIGIN`, `WORKER_NAME` |                                               |                                           |
 
 ### API
 
 A ready-to-import Postman collection with every endpoint (including admin resets that compute the time window for you) is in [`docs/flash-sale.postman_collection.json`](docs/flash-sale.postman_collection.json).
 
-| Method & path | Response |
-|---|---|
-| `GET /api/sale` | `200 {saleId, state: upcoming\|active\|sold_out\|ended, startsAt, endsAt, totalStock, remainingStock, serverTime}` |
+| Method & path                    | Response                                                                                                                                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/sale`                  | `200 {saleId, state: upcoming\|active\|sold_out\|ended, startsAt, endsAt, totalStock, remainingStock, serverTime}`                                                                                        |
 | `POST /api/purchases` `{userId}` | `201 SUCCESS` · `409 ALREADY_PURCHASED` · `410 SOLD_OUT` · `403 SALE_NOT_STARTED / SALE_ENDED` · `400` invalid id · `503` retry. Body always has `result` + human `message` (+ `purchasedAt`, `orderId`). |
-| `GET /api/purchases/:userId` | `200 {userId, purchased, purchasedAt}` |
-| `GET /health` / `GET /ready` | liveness / readiness (pings Redis) |
-| `POST /api/admin/sale/reset` | header `x-admin-token`. Body `{totalStock, startsAt, endsAt}` |
+| `GET /api/purchases/:userId`     | `200 {userId, purchased, purchasedAt}`                                                                                                                                                                    |
+| `GET /health` / `GET /ready`     | liveness / readiness (pings Redis)                                                                                                                                                                        |
+| `POST /api/admin/sale/reset`     | header `x-admin-token`. Body `{totalStock, startsAt, endsAt}`                                                                                                                                             |
 
 ---
 
@@ -240,15 +242,15 @@ REDIS_URL=redis://127.0.0.1:6379 DATABASE_URL=postgres://flash:flash@127.0.0.1:5
 npm --prefix web test
 ```
 
-| Suite | What it proves |
-|---|---|
-| `unit/sale-domain` | state machine (`upcoming/active/sold_out/ended`, inclusive start / exclusive end), id normalisation, config validation |
-| `unit/memory-store` | decision order, one-per-user, window, no oversell with 1,000 concurrent calls, reset/epoch |
-| `unit/sale-service` | normalisation can't bypass the rule, single-flight status cache, cache invalidation |
-| `integration/api` | every endpoint and status code via `fastify.inject`, 400 validation, **503 + Retry-After when the store is down**, readiness, admin auth |
-| `integration/redis-store` | Lua script parity with MemoryStore, Redis-clock window, **3,000 concurrent attempts over 20 connections → exactly 100 winners, 100 buyers, 100 stream events** |
-| `integration/order-persister` | exactly-once persistence, **crash between DB commit and XACK → no duplicates**, takeover from a dead consumer |
-| `web/App.test` | status rendering, every purchase outcome, button disabled outside the window, **auto-retry on 503**, purchase lookup, **re-fetches status the moment the countdown hits zero** |
+| Suite                         | What it proves                                                                                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unit/sale-domain`            | state machine (`upcoming/active/sold_out/ended`, inclusive start / exclusive end), id normalisation, config validation                                                         |
+| `unit/memory-store`           | decision order, one-per-user, window, no oversell with 1,000 concurrent calls, reset/epoch                                                                                     |
+| `unit/sale-service`           | normalisation can't bypass the rule, single-flight status cache, cache invalidation                                                                                            |
+| `integration/api`             | every endpoint and status code via `fastify.inject`, 400 validation, **503 + Retry-After when the store is down**, readiness, admin auth                                       |
+| `integration/redis-store`     | Lua script parity with MemoryStore, Redis-clock window, **3,000 concurrent attempts over 20 connections → exactly 100 winners, 100 buyers, 100 stream events**                 |
+| `integration/order-persister` | exactly-once persistence, **crash between DB commit and XACK → no duplicates**, takeover from a dead consumer                                                                  |
+| `web/App.test`                | status rendering, every purchase outcome, button disabled outside the window, **auto-retry on 503**, purchase lookup, **re-fetches status the moment the countdown hits zero** |
 
 Current result: **server 49/49, web 10/10 passing.**
 
@@ -261,11 +263,11 @@ npm run format    # auto-format
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request:
 
-| Job | Steps |
-|---|---|
-| **quality** | lint · format check · typecheck |
-| **server** | real Redis + Postgres service containers → all 49 tests (none skipped) → build → start 2 API processes + worker → **two stress runs that fail the build if any invariant breaks** (10k users / 300 items, and one user clicking 3,000 times) |
-| **web** | component tests · production build |
+| Job         | Steps                                                                                                                                                                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **quality** | lint · format check · typecheck                                                                                                                                                                                                              |
+| **server**  | real Redis + Postgres service containers → all 49 tests (none skipped) → build → start 2 API processes + worker → **two stress runs that fail the build if any invariant breaks** (10k users / 300 items, and one user clicking 3,000 times) |
+| **web**     | component tests · production build                                                                                                                                                                                                           |
 
 ### Stress tests
 
@@ -333,11 +335,11 @@ The killed process's in-flight connections failed, clients retried (idempotently
 
 **Throughput (autocannon, 200 connections, 10 s per phase):**
 
-| Phase | req/s | p50 | p99 |
-|---|---|---|---|
+| Phase                                                           | req/s       | p50  | p99   |
+| --------------------------------------------------------------- | ----------- | ---- | ----- |
 | Buy, unique users, stock available (full Lua write path + XADD) | **~17,900** | 9 ms | 31 ms |
-| Buy, sold out | **~24,400** | 7 ms | 22 ms |
-| `GET /api/sale` (micro-cached) | **~45,300** | 3 ms | 14 ms |
+| Buy, sold out                                                   | **~24,400** | 7 ms | 22 ms |
+| `GET /api/sale` (micro-cached)                                  | **~45,300** | 3 ms | 14 ms |
 
 The ~179k orders created in phase 1 were all persisted to Postgres by the worker, and the consumer group ended with `lag 0, pending 0`.
 
@@ -351,7 +353,7 @@ The ~179k orders created in phase 1 were all persisted to Postgres by the worker
 2. **Sold-out short-circuit.** Once the sale is sold out, publish a flag (Redis pub/sub) so API nodes answer `SOLD_OUT` without a Redis call. I didn't do it here because the order "already purchased → sold out" matters for UX, and it would need a local buyer-cache or a second check.
 3. **Hot-key limit.** All attempts hit one Redis key/slot. If a single Redis core (~100k ops/s) is ever not enough: **shard the stock** into K buckets on K slots, route users by `hash(userId) % K`, and spill over to other buckets when one runs out. One-per-user still holds because a user always maps to the same bucket. The trade-off is weaker global fairness at the very end of the sale.
 4. **Waiting room / admission tokens.** Admit users at a rate the backend can take (queue + signed token), which gives fairness ("first come, first served" by arrival) and a predictable load. It is the industry-standard front for very large drops.
-5. **Stronger durability.** Redis replicas + Sentinel/Cluster failover, and `WAIT 1 <ms>` after the script for synchronous replication of each win (a few hundred µs of latency added per *winning* request only).
+5. **Stronger durability.** Redis replicas + Sentinel/Cluster failover, and `WAIT 1 <ms>` after the script for synchronous replication of each win (a few hundred µs of latency added per _winning_ request only).
 6. **Observability.** Prometheus metrics (outcome counters, latency histograms, stream lag), and alerts on stream lag and 503 rate.
 
 ---

@@ -65,16 +65,10 @@ describe.skipIf(!url)('RedisStore (real Redis)', () => {
     const keys = saleKeys(saleId);
     await raw.set(keys.orders, 'invalid-stream');
     const before = await store.getSnapshot();
-    await expect(
-      store.purchase('failure-test-user'),
-    ).rejects.toThrow();
+    await expect(store.purchase('failure-test-user')).rejects.toThrow();
     const after = await store.getSnapshot();
-    expect(after!.remainingStock).toBe(
-      before!.remainingStock,
-    );
-    expect(
-      await store.getPurchase('failure-test-user'),
-    ).toBeNull();
+    expect(after!.remainingStock).toBe(before!.remainingStock);
+    expect(await store.getPurchase('failure-test-user')).toBeNull();
     expect(await raw.hlen(keys.buyers)).toBe(0);
     expect(await raw.get(keys.orders)).toBe('invalid-stream');
   });

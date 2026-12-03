@@ -84,7 +84,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
     const status = (err as { statusCode?: number }).statusCode;
     if (status === 503) {
-      return reply.code(503).header('Retry-After', '1').send({ error: 'SERVICE_UNAVAILABLE', message: 'Server is busy. Please retry shortly.'});
+      return reply
+        .code(503)
+        .header('Retry-After', '1')
+        .send({ error: 'SERVICE_UNAVAILABLE', message: 'Server is busy. Please retry shortly.' });
     }
 
     if (status && status >= 400 && status < 500) {
