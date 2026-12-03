@@ -144,7 +144,7 @@ Writing to Postgres synchronously inside the request would put the database on t
 ## 4. Running it
 
 ### Prerequisites
-- Node.js ≥ 20 (22 recommended) and npm
+- Node.js 22.22.2 or a compatible newer Node.js 22 release, and npm.
 - Docker + Docker Compose (for the full stack), **or** local `redis-server` / Postgres
 
 ### Option A: Full stack with Docker Compose (recommended)

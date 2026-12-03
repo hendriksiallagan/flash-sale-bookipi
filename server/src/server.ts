@@ -5,6 +5,7 @@ import { SaleService } from './services/sale-service.js';
 import { MemoryStore } from './store/memory-store.js';
 import { RedisStore } from './store/redis-store.js';
 import type { SaleStore } from './store/types.js';
+import { validateSaleConfig } from './domain/sale.js';
 
 async function createStore(config: AppConfig): Promise<SaleStore> {
   if (config.store === 'memory') return new MemoryStore();
@@ -51,6 +52,11 @@ async function startInstance(config: AppConfig): Promise<void> {
 }
 
 const config = loadConfig();
+const validationError = validateSaleConfig(config.sale);
+
+if (validationError) {
+  throw new Error(`Invalid sale configuration: ${validationError}`);
+}
 
 if (config.webConcurrency > 1 && cluster.isPrimary) {
   if (config.store === 'memory') {

@@ -4,10 +4,17 @@
 services:
   redis:
     image: redis:7-alpine
-    # AOF with fsync every second: survives a restart with at most ~1s of writes lost.
-    # Use --appendfsync always for zero loss at a throughput cost (see README trade-offs).
-    # noeviction: Redis must refuse writes rather than silently drop sale keys under memory pressure.
-    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec', '--maxmemory-policy', 'noeviction']
+    # Configurable AOF durability policy.
+    # 'always' improves durability at a throughput cost.
+    # noeviction prevents silent eviction of sale keys.
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - "${REDIS_FSYNC:-everysec}"
+      - --maxmemory-policy
+      - noeviction
     ports: ['6379:6379']
     volumes: [redis-data:/data]
     healthcheck:
@@ -51,6 +58,8 @@ services:
   worker:
     build: ./server
     command: ['node', 'dist/worker/index.js']
+    healthcheck:
+      disable: true
     environment:
       <<: *app-env
       # Stable name: after a restart the worker re-reads its own un-acked entries immediately.

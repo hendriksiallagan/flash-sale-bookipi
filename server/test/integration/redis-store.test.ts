@@ -61,6 +61,24 @@ describe.skipIf(!url)('RedisStore (real Redis)', () => {
     expect(entries.map(([, f]) => f[1])).toEqual(['a', 'b']);
   });
 
+  it('rejects invalid orders key without changing inventory or buyers', async () => {
+    const keys = saleKeys(saleId);
+    await raw.set(keys.orders, 'invalid-stream');
+    const before = await store.getSnapshot();
+    await expect(
+      store.purchase('failure-test-user'),
+    ).rejects.toThrow();
+    const after = await store.getSnapshot();
+    expect(after!.remainingStock).toBe(
+      before!.remainingStock,
+    );
+    expect(
+      await store.getPurchase('failure-test-user'),
+    ).toBeNull();
+    expect(await raw.hlen(keys.buyers)).toBe(0);
+    expect(await raw.get(keys.orders)).toBe('invalid-stream');
+  });
+
   it('never oversells or double-sells with 3,000 concurrent attempts over 20 connections', async () => {
     // 20 independent connections ≈ 20 API instances racing on the same keys.
     const clients = await Promise.all(

@@ -1,0 +1,170 @@
+name: Flash Sale CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            web/package-lock.json
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier
+        run: npm run format:check
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+  server:
+    name: Backend Tests and Stress Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      STORE: redis
+      REDIS_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgres://flash:flash@127.0.0.1:5432/flash
+      ADMIN_TOKEN: dev-admin-token
+      SALE_ID: ci-flash-sale
+      LOG_LEVEL: warn
+      WEB_CONCURRENCY: '2'
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: flash
+          POSTGRES_PASSWORD: flash
+          POSTGRES_DB: flash
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U flash -d flash"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix server ci
+
+      - name: Run unit tests
+        run: npm --prefix server run test:unit
+
+      - name: Run integration tests
+        run: npm --prefix server run test:integration
+
+      - name: Build backend
+        run: npm --prefix server run build
+
+      - name: Start API and worker, then run stress tests
+        run: |
+          node server/dist/server.js > api.log 2>&1 &
+          API_PID=$!
+
+          node server/dist/worker/index.js > worker.log 2>&1 &
+          WORKER_PID=$!
+
+          trap 'kill "$API_PID" "$WORKER_PID" 2>/dev/null || true' EXIT
+
+          curl --fail --silent --show-error \
+            --retry 30 \
+            --retry-delay 1 \
+            --retry-all-errors \
+            http://localhost:3000/ready
+
+          npm run stress -- \
+            --users 10000 \
+            --stock 300 \
+            --concurrency 500 \
+            --database-url "$DATABASE_URL"
+
+          npm run stress -- \
+            --users 1 \
+            --stock 100 \
+            --concurrency 500 \
+            --dup-per-user 2999 \
+            --dup-ratio 1 \
+            --database-url "$DATABASE_URL"
+
+      - name: Upload application logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-logs
+          path: |
+            api.log
+            worker.log
+          if-no-files-found: ignore
+
+  web:
+    name: Frontend Tests and Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix web ci
+
+      - name: Run frontend tests
+        run: npm --prefix web test
+
+      - name: Build frontend
+        run: npm --prefix web run build

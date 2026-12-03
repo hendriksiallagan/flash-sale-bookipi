@@ -27,9 +27,20 @@ function parseTime(value: string | undefined, fallback: number): number {
 }
 
 function int(value: string | undefined, fallback: number): number {
-  if (value === undefined || value === '') return fallback;
-  const n = Number.parseInt(value, 10);
-  if (!Number.isFinite(n)) throw new Error(`Invalid integer: ${value}`);
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+
+  if (!/^-?\d+$/.test(value)) {
+    throw new Error(`Invalid integer: ${value}`);
+  }
+
+  const n = Number(value);
+
+  if (!Number.isSafeInteger(n)) {
+    throw new Error(`Invalid integer: ${value}`);
+  }
+
   return n;
 }
 

@@ -170,7 +170,15 @@ async function main() {
     `${owners.size - successSet.size} recovered via idempotent retry`,
   ]);
 
-  const errors = outcomes.filter((r) => r.status === 0 || r.status >= 500).length;
+  //const errors = outcomes.filter((r) => r.status === 0 || r.status >= 500).length;
+  const validOutcomes: Record<string, number> = {
+    SUCCESS: 201,
+    ALREADY_PURCHASED: 409,
+    SOLD_OUT: 410,
+  };
+  const errors = outcomes.filter(
+    (r) => validOutcomes[r.result] !== r.status,
+  ).length;
   checks.push(['no request failed after retries', errors === 0, `${errors} failed`]);
 
   const status = (await (await fetch(`${o.target}/api/sale`)).json()) as { remainingStock: number };

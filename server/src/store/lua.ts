@@ -52,6 +52,11 @@ end
 if tonumber(m[3]) <= 0 then
   return {'SOLD_OUT'}
 end
+local ordersType = redis.call('TYPE', KEYS[3]).ok
+
+if ordersType ~= 'none' and ordersType ~= 'stream' then
+  return redis.error_reply('INVALID_ORDERS_KEY_TYPE')
+end
 local ts = string.format('%d', now)
 redis.call('HINCRBY', KEYS[1], 'remaining', -1)
 redis.call('HSET', KEYS[2], ARGV[1], ts)

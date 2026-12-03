@@ -83,6 +83,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       return reply.code(503).send({ error: 'SALE_NOT_INITIALIZED', message: err.message });
     }
     const status = (err as { statusCode?: number }).statusCode;
+    if (status === 503) {
+      return reply.code(503).header('Retry-After', '1').send({ error: 'SERVICE_UNAVAILABLE', message: 'Server is busy. Please retry shortly.'});
+    }
+
     if (status && status >= 400 && status < 500) {
       return reply.code(status).send({ error: 'BAD_REQUEST', message: (err as Error).message });
     }

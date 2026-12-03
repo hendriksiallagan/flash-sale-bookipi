@@ -92,6 +92,23 @@ describe('HTTP API', () => {
     expect(res.headers['retry-after']).toBe('1');
   });
 
+  it('preserves HTTP 503 and Retry-After for overload errors', async () => {
+    const store = new MemoryStore();
+    await start({ store });
+    store.purchase = async () => {
+      throw Object.assign(
+        new Error('Server overloaded'),
+        { statusCode: 503 },
+      );
+    };
+    const res = await buy('alice');
+    expect(res.statusCode).toBe(503);
+    expect(res.headers['retry-after']).toBe('1');
+    expect(res.json()).toMatchObject({
+      error: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   it('readiness reflects store health', async () => {
     const store = new MemoryStore();
     await start({ store });
